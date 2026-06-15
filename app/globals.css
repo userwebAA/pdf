@@ -22,12 +22,20 @@ body {
     display: none !important;
   }
 
+  /* Annule la mise à l'échelle d'aperçu pour l'impression */
+  .a4-scaler {
+    height: auto !important;
+  }
+
   .print-area {
+    position: static !important;
+    transform: none !important;
     box-shadow: none !important;
     margin: 0 !important;
     border: none !important;
     width: 100% !important;
     max-width: 100% !important;
+    height: auto !important;
     min-height: auto !important;
     border-radius: 0 !important;
   }

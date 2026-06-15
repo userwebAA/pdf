@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Stethoscope,
   Plus,
@@ -73,7 +73,25 @@ export default function Home() {
   );
 
   const printRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const [telechargement, setTelechargement] = useState(false);
+  const [scale, setScale] = useState(1);
+
+  // Largeur d'un A4 en pixels (210mm @ 96dpi)
+  const A4_WIDTH_PX = 793.7;
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const update = () => {
+      const w = wrapper.clientWidth;
+      setScale(Math.min(1, w / A4_WIDTH_PX));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(wrapper);
+    return () => observer.disconnect();
+  }, []);
 
   const total = useMemo(
     () => lignes.reduce((acc, l) => acc + l.quantite * l.prix, 0),
@@ -100,20 +118,17 @@ export default function Home() {
       const pdf = new jsPDF("p", "mm", "a4");
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
-      const imgHeight = (canvas.height * pageWidth) / canvas.width;
 
-      let heightLeft = imgHeight;
-      let position = 0;
-
-      pdf.addImage(imgData, "PNG", 0, position, pageWidth, imgHeight);
-      heightLeft -= pageHeight;
-
-      while (heightLeft > 0) {
-        position -= pageHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, "PNG", 0, position, pageWidth, imgHeight);
-        heightLeft -= pageHeight;
+      // Conserve les proportions (pas de déformation), sur une seule page
+      let imgWidth = pageWidth;
+      let imgHeight = (canvas.height * pageWidth) / canvas.width;
+      if (imgHeight > pageHeight) {
+        imgHeight = pageHeight;
+        imgWidth = (canvas.width * pageHeight) / canvas.height;
       }
+      const offsetX = (pageWidth - imgWidth) / 2;
+
+      pdf.addImage(imgData, "PNG", offsetX, 0, imgWidth, imgHeight);
 
       const nomFichier = `${numero}${
         patient.nom ? "-" + patient.nom.replace(/\s+/g, "_") : ""
@@ -264,10 +279,20 @@ export default function Home() {
 
         {/* ----- Colonne aperçu imprimable ----- */}
         <section>
-          <div
-            ref={printRef}
-            className="print-area mx-auto flex min-h-[297mm] max-w-[210mm] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-md"
-          >
+          <div ref={wrapperRef} className="mx-auto w-full max-w-[210mm]">
+            {/* Conserve le ratio A4 et réserve la bonne hauteur après mise à l'échelle */}
+            <div
+              className="a4-scaler relative w-full"
+              style={{ height: `${297 * scale}mm` }}
+            >
+              <div
+                ref={printRef}
+                style={{
+                  transform: `scale(${scale})`,
+                  transformOrigin: "top left",
+                }}
+                className="print-area absolute left-0 top-0 flex h-[297mm] w-[210mm] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-md"
+              >
             {/* Bandeau en-tête */}
             <div className="bg-brand-700 px-8 py-6 text-white">
               <div className="flex items-start justify-between gap-6">
@@ -416,6 +441,8 @@ export default function Home() {
             {/* Pied de page */}
             <div className="border-t border-slate-200 bg-slate-50 px-8 py-3 text-center text-[11px] text-slate-400">
               {cabinet.nom} — {cabinet.adresse} — {cabinet.telephone}
+            </div>
+              </div>
             </div>
           </div>
         </section>
